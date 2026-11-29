@@ -1929,6 +1929,13 @@ func IssueDetailPage(data IssueDetailData, t func(key string, args ...any) strin
 					b.Span(t("issues.action.merge")),
 				))
 			}
+			if data.CanAct && iss.State != "closed" && iss.State != "rejected" && iss.State != "duplicate" {
+				actionBar = append(actionBar, b.A(mi.Href(fmt.Sprintf("/workorders/new?issue_id=%d", iss.ID)),
+					mi.Class(issueActionClass(issueActionSecondary)),
+					b.Span(mi.Class("material-icons text-base"), "build"),
+					b.Span(t("issues.action.create_workorder")),
+				))
+			}
 			if len(actionBar) > 1 {
 				children = append(children, b.Div(actionBar...))
 			}

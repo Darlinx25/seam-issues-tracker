@@ -90,6 +90,7 @@ type Field struct {
 	XSeamSource    string // "entity:<name>", for dynamic select options (§5)
 	XSeamHelp      string
 	XSeamHelpStyle string // "inline" | "tooltip" (§6)
+	MaxLength *int // nil = limitless; 0 = only allows void text
 	XSeamRows      int    // textarea row count, default 3 (§4.2)
 	// XSeamAutocomplete sets the rendered <input>'s autocomplete
 	// attribute verbatim (e.g. "current-password", "new-password") --
@@ -659,6 +660,7 @@ func parseField(name string, raw json.RawMessage) (Field, error) {
 		XSeamSource          string            `json:"x-seam-source"`
 		XSeamHelp            string            `json:"x-seam-help"`
 		XSeamHelpStyle       string            `json:"x-seam-help-style"`
+		MaxLength            *int              `json:"maxLength"`
 		XSeamRows            int               `json:"x-seam-rows"`
 		XSeamAutocomplete    string            `json:"x-seam-autocomplete"`
 		XSeamVisibleWhen     json.RawMessage   `json:"x-seam-visible-when"`
