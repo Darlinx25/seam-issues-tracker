@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -393,23 +394,68 @@ func issueAssetIDsCondition(ids []int64) string {
 	return "asset_id IN (" + strings.Join(parts, ", ") + ")"
 }
 
+// issueActiveSLADeadline returns the deadline of the SLA clock that applies
+// to the issue right now. It mirrors the detail view: before the first
+// response the first-response SLA runs; once responded, the resolution SLA
+// runs. Terminal issues have no active SLA clock.
+func issueActiveSLADeadline(firstResponseAt, firstResponseDeadline, resolutionDeadline, state string) string {
+	if issueSLAClosedStates[state] {
+		return ""
+	}
+	firstResponseAt = strings.TrimSpace(firstResponseAt)
+	firstResponseDeadline = strings.TrimSpace(firstResponseDeadline)
+	resolutionDeadline = strings.TrimSpace(resolutionDeadline)
+
+	if firstResponseAt == "" {
+		if firstResponseDeadline != "" {
+			return firstResponseDeadline
+		}
+		return resolutionDeadline
+	}
+	if resolutionDeadline != "" {
+		return resolutionDeadline
+	}
+	return firstResponseDeadline
+}
+
+// issueActiveSLADeadlineSQL is the OQL expression for the active SLA deadline.
+// It must stay in sync with issueActiveSLADeadline.
+func issueActiveSLADeadlineSQL() string {
+	open := "state NOT IN ('resolved', 'closed', 'rejected', 'duplicate')"
+	hasFR := "sla_first_response_deadline IS NOT NULL AND sla_first_response_deadline <> ''"
+	hasRes := "sla_resolution_deadline IS NOT NULL AND sla_resolution_deadline <> ''"
+	noFR := "(sla_first_response_deadline IS NULL OR sla_first_response_deadline = '')"
+	noRes := "(sla_resolution_deadline IS NULL OR sla_resolution_deadline = '')"
+	noFRA := "(first_response_at IS NULL OR first_response_at = '')"
+	hasFRA := "first_response_at IS NOT NULL AND first_response_at <> ''"
+
+	return "(CASE" +
+		" WHEN NOT (" + open + ") THEN ''" +
+		" WHEN " + noFRA + " AND " + hasFR + " THEN sla_first_response_deadline" +
+		" WHEN " + noFRA + " AND " + noFR + " AND " + hasRes + " THEN sla_resolution_deadline" +
+		" WHEN " + hasFRA + " AND " + hasRes + " THEN sla_resolution_deadline" +
+		" WHEN " + hasFRA + " AND " + noRes + " AND " + hasFR + " THEN sla_first_response_deadline" +
+		" ELSE '' END)"
+}
+
 // issueSLACondition builds the predicate for a SLA bucket. Deadlines are
 // RFC3339 UTC strings, so they compare lexicographically against "now".
 func issueSLACondition(bucket string, now time.Time) string {
-	hasDeadline := "sla_resolution_deadline IS NOT NULL AND sla_resolution_deadline <> ''"
-	open := "state NOT IN ('resolved', 'closed', 'rejected', 'duplicate')"
 	nowStr := now.Format(time.RFC3339)
 	soonStr := now.Add(issueSLADueSoonWindow).Format(time.RFC3339)
+	active := issueActiveSLADeadlineSQL()
+	hasDeadline := active + " <> ''"
+	open := "state NOT IN ('resolved', 'closed', 'rejected', 'duplicate')"
 
 	switch bucket {
 	case issueSLANone:
-		return "(sla_resolution_deadline IS NULL OR sla_resolution_deadline = '')"
+		return "(" + active + " = '')"
 	case issueSLAOverdue:
-		return hasDeadline + " AND sla_resolution_deadline < '" + nowStr + "' AND " + open
+		return open + " AND " + hasDeadline + " AND " + active + " < '" + nowStr + "'"
 	case issueSLADueSoon:
-		return hasDeadline + " AND sla_resolution_deadline >= '" + nowStr + "' AND sla_resolution_deadline < '" + soonStr + "' AND " + open
+		return open + " AND " + hasDeadline + " AND " + active + " >= '" + nowStr + "' AND " + active + " < '" + soonStr + "'"
 	case issueSLAOnTime:
-		return hasDeadline + " AND sla_resolution_deadline >= '" + soonStr + "' AND " + open
+		return open + " AND " + hasDeadline + " AND " + active + " >= '" + soonStr + "'"
 	}
 	return ""
 }
@@ -435,11 +481,11 @@ func issueSLAStatus(deadline, state string, now time.Time) string {
 	}
 }
 
-func issueSLAIndicator(deadline, state string, now time.Time, t func(key string, args ...any) string) mi.H {
-	deadline = strings.TrimSpace(deadline)
+func issueSLAIndicator(firstResponseAt, firstResponseDeadline, resolutionDeadline, state string, now time.Time, t func(key string, args ...any) string) mi.H {
 	if issueSLAClosedStates[state] {
 		return nil
 	}
+	deadline := issueActiveSLADeadline(firstResponseAt, firstResponseDeadline, resolutionDeadline, state)
 	if deadline == "" {
 		return IconBadge("schedule", t("issues.sla.none"), "default")
 	}
@@ -465,6 +511,10 @@ func issueSLAIndicator(deadline, state string, now time.Time, t func(key string,
 	}
 	title := t("issues.sla.due_at") + ": " + formatTimeShort(deadline)
 	return IconBadge("schedule", label, variant, mi.Attr("title", title), mi.Attr("aria-label", title))
+}
+
+func issueSLAIndicatorFromDeadline(deadline, state string, now time.Time, t func(key string, args ...any) string) mi.H {
+	return issueSLAIndicator("", "", deadline, state, now, t)
 }
 
 // issuePriorityVariant maps a priority to a Badge variant.
@@ -537,15 +587,77 @@ func issueListBuckets(sort string) []issueListBucket {
 			{Where: "(priority IS NULL OR priority = '' OR priority NOT IN ('critical', 'high', 'medium', 'low'))", Order: "id DESC"},
 		}
 	case issueSortSLA:
-		open := "state NOT IN ('resolved', 'closed', 'rejected', 'duplicate')"
-		hasDeadline := "sla_resolution_deadline IS NOT NULL AND sla_resolution_deadline <> ''"
-		return []issueListBucket{
-			{Where: open + " AND " + hasDeadline, Order: "sla_resolution_deadline ASC, id DESC"},
-			{Where: open + " AND (sla_resolution_deadline IS NULL OR sla_resolution_deadline = '')", Order: "id DESC"},
-			{Where: "state IN ('resolved', 'closed', 'rejected', 'duplicate')", Order: "id DESC"},
-		}
+		return nil
 	}
 	return nil
+}
+
+type issueSLAListRow struct {
+	row      map[string]any
+	active   string
+	hasClock bool
+	closed   bool
+	id       int64
+}
+
+func (h *UIHandler) issueListPageBySLA(ctx context.Context, conds []string, page, pageSize int) ([]map[string]any, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		return nil, nil
+	}
+
+	query := "SELECT * FROM issues" + issueListWhere(conds) + " ORDER BY id DESC"
+	result, err := h.xoluClient.OQL(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+
+	rows := make([]issueSLAListRow, 0, len(result.Data))
+	for _, row := range result.Data {
+		state := toString(row["state"])
+		active := issueActiveSLADeadline(toString(row["first_response_at"]), toString(row["sla_first_response_deadline"]), toString(row["sla_resolution_deadline"]), state)
+		closed := issueSLAClosedStates[state]
+		rows = append(rows, issueSLAListRow{
+			row:      row,
+			active:   active,
+			hasClock: !closed && active != "",
+			closed:   closed,
+			id:       toInt64(row["id"]),
+		})
+	}
+
+	sort.SliceStable(rows, func(i, j int) bool {
+		a, b := rows[i], rows[j]
+		if a.hasClock != b.hasClock {
+			return a.hasClock
+		}
+		if a.hasClock && b.hasClock {
+			if a.active != b.active {
+				return a.active < b.active
+			}
+			return a.id > b.id
+		}
+		if a.closed != b.closed {
+			return !a.closed
+		}
+		return a.id > b.id
+	})
+
+	start := (page - 1) * pageSize
+	if start >= len(rows) {
+		return []map[string]any{}, nil
+	}
+	end := start + pageSize
+	if end > len(rows) {
+		end = len(rows)
+	}
+	out := make([]map[string]any, 0, end-start)
+	for _, row := range rows[start:end] {
+		out = append(out, row.row)
+	}
+	return out, nil
 }
 
 func (h *UIHandler) issueListPageByBuckets(ctx context.Context, conds []string, buckets []issueListBucket, page, pageSize int) ([]map[string]any, error) {

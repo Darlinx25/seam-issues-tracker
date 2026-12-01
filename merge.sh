@@ -88,7 +88,7 @@ NEW_DIR="$SCRIPT_DIR/src/new"
 if [ -d "$NEW_DIR" ]; then
     FIND_CMD=(find "$NEW_DIR" -type f)
     COUNT=0
-    FORCE_OVERRIDE=" internal/ui/issue_templates.go internal/ui/issue_qr_report.go internal/ui/issue_qr_landing.go internal/ui/issue_qr_report_test.go internal/ui/issue_qr.go internal/ui/issue_qr_test.go "
+    FORCE_OVERRIDE=" internal/ui/issue_filters.go internal/ui/issue_templates.go internal/ui/issue_qr_report.go internal/ui/issue_qr_landing.go internal/ui/issue_qr_report_test.go internal/ui/issue_qr.go internal/ui/issue_qr_test.go "
     while IFS= read -r file; do
         rel="${file#"$NEW_DIR"/}"
         target="$OUTPUT_DIR/$rel"
@@ -274,6 +274,9 @@ required_keys = (
     "issues.merge.title",
     "issues.merge.error.child",
     "qr.track.activity.merge",
+    "system.forms.notifications.field.issue_progress_subject_template",
+    "system.forms.notifications.field.issue_progress_body_template",
+    "settings.issue_progress_templates.admin_only",
     "issue_qr.contact.title",
     "issue_qr.contact.hint",
     "issue_qr.contact.ask",

@@ -592,10 +592,21 @@ func (h *UIHandler) IssuesList(w http.ResponseWriter, r *http.Request) {
 	// 3) The page of rows itself.
 	var rows []map[string]any
 	var err error
-	if filters.Sort == issueSortPriority || filters.Sort == issueSortSLA {
+	if filters.Sort == issueSortPriority {
 		rows, err = h.issueListPageByBuckets(ctx, allConds, issueListBuckets(filters.Sort), filters.Page, issueListPageSize)
 		if err != nil {
 			h.logger.Error("failed to list issues by bucket", "sort", filters.Sort, "error", err)
+			filters.Sort = ""
+			result, fallbackErr := h.xoluClient.OQL(ctx, issueListPageQuery(allConds, filters.Sort, filters.Page, issueListPageSize))
+			err = fallbackErr
+			if fallbackErr == nil {
+				rows = result.Data
+			}
+		}
+	} else if filters.Sort == issueSortSLA {
+		rows, err = h.issueListPageBySLA(ctx, allConds, filters.Page, issueListPageSize)
+		if err != nil {
+			h.logger.Error("failed to list issues by SLA", "error", err)
 			filters.Sort = ""
 			result, fallbackErr := h.xoluClient.OQL(ctx, issueListPageQuery(allConds, filters.Sort, filters.Page, issueListPageSize))
 			err = fallbackErr
@@ -614,17 +625,19 @@ func (h *UIHandler) IssuesList(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		for _, row := range rows {
 			issues = append(issues, Issue{
-				ID:                    toInt64(row["id"]),
-				Title:                 toString(row["title"]),
-				Priority:              toString(row["priority"]),
-				Severity:              toString(row["severity"]),
-				State:                 toString(row["state"]),
-				Channel:               toString(row["channel"]),
-				MachineID:             toInt64(row["machine_id"]),
-				AssetID:               toInt64(row["asset_id"]),
-				Assignee:              toInt64(row["assignee"]),
-				MasterID:              toInt64(row["master_id"]),
-				SLAResolutionDeadline: toString(row["sla_resolution_deadline"]),
+				ID:                       toInt64(row["id"]),
+				Title:                    toString(row["title"]),
+				Priority:                 toString(row["priority"]),
+				Severity:                 toString(row["severity"]),
+				State:                    toString(row["state"]),
+				Channel:                  toString(row["channel"]),
+				MachineID:                toInt64(row["machine_id"]),
+				AssetID:                  toInt64(row["asset_id"]),
+				Assignee:                 toInt64(row["assignee"]),
+				MasterID:                 toInt64(row["master_id"]),
+				SLAFirstResponseDeadline: toString(row["sla_first_response_deadline"]),
+				SLAResolutionDeadline:    toString(row["sla_resolution_deadline"]),
+				FirstResponseAt:          toString(row["first_response_at"]),
 			})
 		}
 	} else {
@@ -1371,7 +1384,7 @@ func IssuesListPage(data IssuesListData, t func(key string, args ...any) string)
 			Subtitle: assetLine,
 			Meta:     assigneeLine,
 			Badge:    badges,
-			Aside:    issueSLAIndicator(row.SLAResolutionDeadline, row.State, now, t),
+			Aside:    issueSLAIndicator(row.FirstResponseAt, row.SLAFirstResponseDeadline, row.SLAResolutionDeadline, row.State, now, t),
 		}
 	}
 
@@ -1990,17 +2003,13 @@ func IssueDetailPage(data IssueDetailData, t func(key string, args ...any) strin
 
 		var slaCard mi.Node
 		isTerminal := iss.State == "closed" || iss.State == "rejected" || iss.State == "duplicate"
-		showFirst := iss.FirstResponseAt == "" && iss.SLAFirstResponseDeadline != "" && !isTerminal
-		showRes := !showFirst && iss.FirstResponseAt != "" && iss.SLAResolutionDeadline != "" && !isTerminal
-		if showFirst || showRes {
-			var title string
-			var deadline string
+		deadline := issueActiveSLADeadline(iss.FirstResponseAt, iss.SLAFirstResponseDeadline, iss.SLAResolutionDeadline, iss.State)
+		showFirst := !isTerminal && iss.FirstResponseAt == "" && deadline != "" && deadline == strings.TrimSpace(iss.SLAFirstResponseDeadline)
+		showRes := !isTerminal && !showFirst && deadline != ""
+		if deadline != "" && (showFirst || showRes) {
+			title := t("issues.sla.resolution")
 			if showFirst {
 				title = t("issues.sla.first_response")
-				deadline = iss.SLAFirstResponseDeadline
-			} else {
-				title = t("issues.sla.resolution")
-				deadline = iss.SLAResolutionDeadline
 			}
 			if dl, err := time.Parse(time.RFC3339, deadline); err == nil {
 				var created time.Time

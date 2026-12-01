@@ -54,7 +54,7 @@ func TestIssueCreate_RequiredTitle(t *testing.T) {
 	h := newHandler(t, server)
 
 	rec := postForm(t, h.IssueCreate, "/issues", url.Values{
-		"title": {""},
+		"title":    {""},
 		"asset_id": {"7"},
 	})
 	if rec.Code != http.StatusOK {
@@ -1636,12 +1636,13 @@ func TestIssuesList_AssigneeMeWithoutSession(t *testing.T) {
 }
 
 // TestIssuesList_SLAOverdueFilter confirms ?sla=overdue only considers open
-// issues whose resolution deadline has passed.
+// issues whose active SLA deadline has passed.
 func TestIssuesList_SLAOverdueFilter(t *testing.T) {
 	got := captureIssueList(t, "/issues?sla=overdue", nil)
 	for _, want := range []string{
+		"first_response_at IS NULL OR first_response_at = ''",
+		"sla_first_response_deadline IS NOT NULL",
 		"sla_resolution_deadline IS NOT NULL",
-		"sla_resolution_deadline <",
 		"state NOT IN ('resolved', 'closed', 'rejected', 'duplicate')",
 	} {
 		if !strings.Contains(got.page, want) {
@@ -1650,12 +1651,18 @@ func TestIssuesList_SLAOverdueFilter(t *testing.T) {
 	}
 }
 
-// TestIssuesList_SLANoneFilter confirms ?sla=none matches issues without a
-// resolution deadline.
+// TestIssuesList_SLANoneFilter confirms ?sla=none matches issues without an
+// active SLA deadline.
 func TestIssuesList_SLANoneFilter(t *testing.T) {
 	got := captureIssueList(t, "/issues?sla=none", nil)
-	if !strings.Contains(got.page, "(sla_resolution_deadline IS NULL OR sla_resolution_deadline = '')") {
-		t.Errorf("expected the no-SLA predicate, got %q", got.page)
+	for _, want := range []string{
+		"WHEN NOT (state NOT IN ('resolved', 'closed', 'rejected', 'duplicate')) THEN ''",
+		"sla_first_response_deadline IS NULL OR sla_first_response_deadline = ''",
+		"sla_resolution_deadline IS NULL OR sla_resolution_deadline = ''",
+	} {
+		if !strings.Contains(got.page, want) {
+			t.Errorf("expected %q in the no-SLA predicate, got %q", want, got.page)
+		}
 	}
 }
 
@@ -1831,23 +1838,35 @@ func TestIssueSLAIndicator(t *testing.T) {
 	now := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
 	identity := func(key string, args ...any) string { return key }
 
-	if got := issueSLAIndicator("", "reported", now, identity); got == nil {
+	if got := issueSLAIndicatorFromDeadline("", "reported", now, identity); got == nil {
 		t.Fatal("expected an indicator for an open issue without a deadline")
 	} else if body := renderIssueH(t, got); !strings.Contains(body, "issues.sla.none") {
 		t.Errorf("open issue without deadline should say no SLA, got %q", body)
 	}
-	if got := issueSLAIndicator(now.Add(-2*time.Hour).Format(time.RFC3339), "reported", now, identity); got == nil {
+	if got := issueSLAIndicatorFromDeadline(now.Add(-2*time.Hour).Format(time.RFC3339), "reported", now, identity); got == nil {
 		t.Fatal("expected an indicator for an overdue open issue")
 	} else if body := renderIssueH(t, got); !strings.Contains(body, "issues.sla.overdue_by") || !strings.Contains(body, "schedule") {
 		t.Errorf("overdue indicator missing label or icon: %q", body)
 	}
-	if got := issueSLAIndicator(now.Add(2*time.Hour).Format(time.RFC3339), "in_progress", now, identity); got == nil {
+	if got := issueSLAIndicatorFromDeadline(now.Add(2*time.Hour).Format(time.RFC3339), "in_progress", now, identity); got == nil {
 		t.Fatal("expected an indicator for a due-soon open issue")
 	} else if body := renderIssueH(t, got); !strings.Contains(body, "issues.sla.remaining") {
 		t.Errorf("due-soon indicator missing remaining label: %q", body)
 	}
-	if got := issueSLAIndicator(now.Add(2*time.Hour).Format(time.RFC3339), "resolved", now, identity); got != nil {
+	if got := issueSLAIndicatorFromDeadline(now.Add(2*time.Hour).Format(time.RFC3339), "resolved", now, identity); got != nil {
 		t.Error("closed issue should not show an SLA indicator")
+	}
+
+	// Before first response, the active SLA is first response.
+	frOnly := issueSLAIndicator("", now.Add(-time.Hour).Format(time.RFC3339), now.Add(48*time.Hour).Format(time.RFC3339), "reported", now, identity)
+	if frOnly == nil || !strings.Contains(renderIssueH(t, frOnly), "issues.sla.overdue_by") {
+		t.Error("expected first-response SLA to be active before first response")
+	}
+
+	// After first response, the active SLA is resolution.
+	resOnly := issueSLAIndicator(now.Add(-30*time.Minute).Format(time.RFC3339), now.Add(-time.Hour).Format(time.RFC3339), now.Add(48*time.Hour).Format(time.RFC3339), "in_progress", now, identity)
+	if resOnly == nil || strings.Contains(renderIssueH(t, resOnly), "issues.sla.overdue_by") {
+		t.Error("expected resolution SLA to be active after first response")
 	}
 }
 
@@ -2012,9 +2031,9 @@ func TestIssueListBuckets(t *testing.T) {
 	if len(priority) != 5 || !strings.Contains(priority[0].Where, "critical") {
 		t.Errorf("unexpected priority buckets: %#v", priority)
 	}
-	sla := issueListBuckets(issueSortSLA)
-	if len(sla) != 3 || !strings.Contains(sla[0].Order, "sla_resolution_deadline ASC") {
-		t.Errorf("unexpected SLA buckets: %#v", sla)
+	// SLA sort is handled in memory so it can use the active SLA deadline.
+	if got := issueListBuckets(issueSortSLA); got != nil {
+		t.Errorf("sla should not use SQL buckets: %#v", got)
 	}
 	if got := issueListBuckets(issueSortNewest); got != nil {
 		t.Errorf("newest should not use buckets: %#v", got)

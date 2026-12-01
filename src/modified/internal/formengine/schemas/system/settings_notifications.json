@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "title": "Notification Settings",
+  "properties": {
+    "email_alerts": {
+      "type": "boolean",
+      "title": "Email alerts",
+      "x-seam-input": "toggle"
+    },
+    "slack_enabled": {
+      "type": "boolean",
+      "title": "Slack notifications",
+      "x-seam-input": "toggle"
+    },
+    "webhook_enabled": {
+      "type": "boolean",
+      "title": "Webhook notifications",
+      "x-seam-input": "toggle"
+    },
+    "issue_progress_subject_template": {
+      "type": "string",
+      "title": "Issue progress email subject",
+      "x-seam-placeholder": "Issue \"{{issue_title}}\": {{state_label}}",
+      "x-seam-help": "Optional. Leave empty to use the default translated subject. Placeholders: {{issue_title}}, {{issue_id}}, {{asset_name}}, {{state}}, {{state_label}}, {{tracking_url}}, {{reason}}, {{event}}."
+    },
+    "issue_progress_body_template": {
+      "type": "string",
+      "title": "Issue progress email body",
+      "x-seam-input": "textarea",
+      "x-seam-rows": 8,
+      "x-seam-placeholder": "Issue: {{issue_title}}\nStatus: {{state_label}}\n\nTrack it here: {{tracking_url}}",
+      "x-seam-help": "Optional. Leave empty to use the default translated body. Same placeholders as subject. Supports markdown."
+    }
+  },
+  "required": []
+}

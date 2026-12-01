@@ -1064,6 +1064,45 @@ _NOTIFY_KEYS = {
     },
 }
 
+_ISSUE_PROGRESS_TEMPLATE_KEYS = {
+    'en': {
+        'system.forms.notifications.field.issue_progress_subject_template': 'Issue progress email subject',
+        'system.forms.notifications.field.issue_progress_subject_template.help': 'Optional. Leave empty to use the default translated subject. Placeholders: {{issue_title}}, {{issue_id}}, {{asset_name}}, {{state}}, {{state_label}}, {{tracking_url}}, {{reason}}, {{event}}.',
+        'system.forms.notifications.field.issue_progress_subject_template.placeholder': 'Issue "{{issue_title}}": {{state_label}}',
+        'system.forms.notifications.field.issue_progress_body_template': 'Issue progress email body',
+        'system.forms.notifications.field.issue_progress_body_template.help': 'Optional. Leave empty to use the default translated body. Same placeholders as subject. Supports markdown.',
+        'system.forms.notifications.field.issue_progress_body_template.placeholder': 'Issue: {{issue_title}}\nStatus: {{state_label}}\n\nTrack it here: {{tracking_url}}',
+        'settings.issue_progress_templates.admin_only': 'Only administrators can edit this template.',
+    },
+    'es': {
+        'system.forms.notifications.field.issue_progress_subject_template': 'Asunto del email de avance de incidencia',
+        'system.forms.notifications.field.issue_progress_subject_template.help': 'Opcional. Dejalo vacío para usar el asunto traducido por defecto. Marcadores: {{issue_title}}, {{issue_id}}, {{asset_name}}, {{state}}, {{state_label}}, {{tracking_url}}, {{reason}}, {{event}}.',
+        'system.forms.notifications.field.issue_progress_subject_template.placeholder': 'Incidencia "{{issue_title}}": {{state_label}}',
+        'system.forms.notifications.field.issue_progress_body_template': 'Cuerpo del email de avance de incidencia',
+        'system.forms.notifications.field.issue_progress_body_template.help': 'Opcional. Dejalo vacío para usar el cuerpo traducido por defecto. Mismos marcadores que el asunto. Admite markdown.',
+        'system.forms.notifications.field.issue_progress_body_template.placeholder': 'Incidencia: {{issue_title}}\nEstado: {{state_label}}\n\nSigue el caso aquí: {{tracking_url}}',
+        'settings.issue_progress_templates.admin_only': 'Solo los administradores pueden editar esta plantilla.',
+    },
+    'pt': {
+        'system.forms.notifications.field.issue_progress_subject_template': 'Assunto do e-mail de progresso da ocorrência',
+        'system.forms.notifications.field.issue_progress_subject_template.help': 'Opcional. Deixe vazio para usar o assunto traduzido padrão. Marcadores: {{issue_title}}, {{issue_id}}, {{asset_name}}, {{state}}, {{state_label}}, {{tracking_url}}, {{reason}}, {{event}}.',
+        'system.forms.notifications.field.issue_progress_subject_template.placeholder': 'Ocorrência "{{issue_title}}": {{state_label}}',
+        'system.forms.notifications.field.issue_progress_body_template': 'Corpo do e-mail de progresso da ocorrência',
+        'system.forms.notifications.field.issue_progress_body_template.help': 'Opcional. Deixe vazio para usar o corpo traduzido padrão. Mesmos marcadores do assunto. Suporta markdown.',
+        'system.forms.notifications.field.issue_progress_body_template.placeholder': 'Ocorrência: {{issue_title}}\nEstado: {{state_label}}\n\nAcompanhe aqui: {{tracking_url}}',
+        'settings.issue_progress_templates.admin_only': 'Somente administradores podem editar este modelo.',
+    },
+    'ja': {
+        'system.forms.notifications.field.issue_progress_subject_template': 'インシデント進捗メール件名',
+        'system.forms.notifications.field.issue_progress_subject_template.help': '任意。空の場合は既定の翻訳済み件名を使用します。プレースホルダ: {{issue_title}}, {{issue_id}}, {{asset_name}}, {{state}}, {{state_label}}, {{tracking_url}}, {{reason}}, {{event}}。',
+        'system.forms.notifications.field.issue_progress_subject_template.placeholder': '課題「{{issue_title}}」: {{state_label}}',
+        'system.forms.notifications.field.issue_progress_body_template': 'インシデント進捗メール本文',
+        'system.forms.notifications.field.issue_progress_body_template.help': '任意。空の場合は既定の翻訳済み本文を使用します。件名と同じプレースホルダ。markdown対応。',
+        'system.forms.notifications.field.issue_progress_body_template.placeholder': '課題: {{issue_title}}\nステータス: {{state_label}}\n\nこちらで追跡: {{tracking_url}}',
+        'settings.issue_progress_templates.admin_only': 'このテンプレートを編集できるのは管理者のみです。',
+    },
+}
+
 _ASSET_QR_KEYS = {
     'en': {
         'field.image.add': 'Add photos',
@@ -1200,6 +1239,9 @@ for _k, _v in _LIFECYCLE_KEYS.get(L, {}).items():
     d.setdefault(_k, _v)
 
 for _k, _v in _NOTIFY_KEYS.get(L, {}).items():
+    d.setdefault(_k, _v)
+
+for _k, _v in _ISSUE_PROGRESS_TEMPLATE_KEYS.get(L, {}).items():
     d.setdefault(_k, _v)
 
 for _k, _v in _QR_ADMIN_KEYS.get(L, {}).items():

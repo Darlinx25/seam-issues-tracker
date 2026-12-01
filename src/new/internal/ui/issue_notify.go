@@ -53,7 +53,47 @@ func (h *UIHandler) issueNotificationAssetName(issue Issue) string {
 	return ""
 }
 
-func (h *UIHandler) issueNotificationContent(t func(string, ...any) string, issue Issue, event, state, reason string) (subject, body string) {
+func renderIssueNotifyTemplate(tpl string, vars map[string]string) string {
+	if strings.TrimSpace(tpl) == "" {
+		return ""
+	}
+	repl := make([]string, 0, len(vars)*2)
+	for k, val := range vars {
+		repl = append(repl, "{{"+k+"}}", strings.TrimSpace(val))
+	}
+	out := strings.NewReplacer(repl...).Replace(tpl)
+	lines := strings.Split(out, "\n")
+	cleaned := make([]string, 0, len(lines))
+	for _, line := range lines {
+		trimmedRight := strings.TrimRight(line, " \t")
+		if strings.TrimSpace(trimmedRight) == "" {
+			if len(cleaned) > 0 && cleaned[len(cleaned)-1] == "" {
+				continue
+			}
+			cleaned = append(cleaned, "")
+			continue
+		}
+		cleaned = append(cleaned, trimmedRight)
+	}
+	return strings.TrimSpace(strings.Join(cleaned, "\n"))
+}
+
+func (h *UIHandler) issueProgressNotificationTemplates(ctx context.Context) (subject, body string) {
+	if h.xoluClient == nil {
+		return "", ""
+	}
+	result, err := h.xoluClient.OQL(ctx, "SELECT TOP 1 issue_progress_subject_template, issue_progress_body_template FROM tenant_settings WHERE key = 'notifications'")
+	if err != nil || result == nil || len(result.Data) == 0 {
+		if err != nil {
+			h.logger.Warn("failed to load issue progress notification templates", "error", err)
+		}
+		return "", ""
+	}
+	row := result.Data[0]
+	return strings.TrimSpace(toString(row["issue_progress_subject_template"])), strings.TrimSpace(toString(row["issue_progress_body_template"]))
+}
+
+func (h *UIHandler) issueNotificationContent(ctx context.Context, t func(string, ...any) string, issue Issue, event, state, reason string) (subject, body string) {
 	stateLabel := t("issues.state." + state)
 	trackingURL := h.issueNotificationTrackingURL(issue)
 	assetName := h.issueNotificationAssetName(issue)
@@ -103,6 +143,24 @@ func (h *UIHandler) issueNotificationContent(t func(string, ...any) string, issu
 			reasonLabel = "Reason"
 		}
 		body += fmt.Sprintf("\n%s: %s", reasonLabel, reason)
+	}
+
+	customSubject, customBody := h.issueProgressNotificationTemplates(ctx)
+	vars := map[string]string{
+		"issue_title":  issueTitle,
+		"issue_id":     strconv.FormatInt(issue.ID, 10),
+		"asset_name":   assetName,
+		"state":        state,
+		"state_label":  stateLabel,
+		"tracking_url": trackingURL,
+		"reason":       reason,
+		"event":        event,
+	}
+	if rendered := renderIssueNotifyTemplate(customSubject, vars); rendered != "" {
+		subject = rendered
+	}
+	if rendered := renderIssueNotifyTemplate(customBody, vars); rendered != "" {
+		body = rendered
 	}
 	return subject, body
 }
@@ -178,7 +236,7 @@ func (h *UIHandler) notifyIssueStateChange(ctx context.Context, t func(string, .
 	if reason == "" {
 		reason = issue.RejectReason
 	}
-	subject, body := h.issueNotificationContent(t, issue, "state_change", newState, reason)
+	subject, body := h.issueNotificationContent(ctx, t, issue, "state_change", newState, reason)
 	h.sendIssueNotification(ctx, issue, "state_change", newState, actorID, subject, body, canonicalID)
 }
 
@@ -199,6 +257,6 @@ func (h *UIHandler) notifyIssueCreated(ctx context.Context, t func(string, ...an
 	if actorID == 0 {
 		actorID = issue.Assignee
 	}
-	subject, body := h.issueNotificationContent(t, issue, "created", state, "")
+	subject, body := h.issueNotificationContent(ctx, t, issue, "created", state, "")
 	h.sendIssueNotification(ctx, issue, "created", state, actorID, subject, body)
 }

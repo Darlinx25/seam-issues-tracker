@@ -16,18 +16,18 @@ import (
 
 func notifyTestTranslator(key string, args ...any) string {
 	templates := map[string]string{
-		"issues.notification.subject":                        "Issue \"%s\": %s",
-		"issues.notification.body":                           "Issue: **%s**\nAsset: **%s**\nStatus: **%s**",
-		"issues.notification.body_no_asset":                  "Issue: **%s**\nStatus: **%s**",
-		"issues.notification.body_with_link":                 "Issue: **%s**\nAsset: **%s**\nStatus: **%s**\n\nTrack it here: %s",
-		"issues.notification.body_no_asset_with_link":        "Issue: **%s**\nStatus: **%s**\n\nTrack it here: %s",
-		"issues.notification.created.subject":                "Issue \"%s\": %s",
-		"issues.notification.created.body":                   "Issue: **%s**\nAsset: **%s**\nStatus: **%s**",
-		"issues.notification.created.body_no_asset":          "Issue: **%s**\nStatus: **%s**",
-		"issues.notification.created.body_with_link":         "Issue: **%s**\nAsset: **%s**\nStatus: **%s**\n\nTrack it here: %s",
+		"issues.notification.subject":                         "Issue \"%s\": %s",
+		"issues.notification.body":                            "Issue: **%s**\nAsset: **%s**\nStatus: **%s**",
+		"issues.notification.body_no_asset":                   "Issue: **%s**\nStatus: **%s**",
+		"issues.notification.body_with_link":                  "Issue: **%s**\nAsset: **%s**\nStatus: **%s**\n\nTrack it here: %s",
+		"issues.notification.body_no_asset_with_link":         "Issue: **%s**\nStatus: **%s**\n\nTrack it here: %s",
+		"issues.notification.created.subject":                 "Issue \"%s\": %s",
+		"issues.notification.created.body":                    "Issue: **%s**\nAsset: **%s**\nStatus: **%s**",
+		"issues.notification.created.body_no_asset":           "Issue: **%s**\nStatus: **%s**",
+		"issues.notification.created.body_with_link":          "Issue: **%s**\nAsset: **%s**\nStatus: **%s**\n\nTrack it here: %s",
 		"issues.notification.created.body_no_asset_with_link": "Issue: **%s**\nStatus: **%s**\n\nTrack it here: %s",
-		"issues.state.reported":                              "Reported",
-		"issues.state.in_progress":                           "In Progress",
+		"issues.state.reported":                               "Reported",
+		"issues.state.in_progress":                            "In Progress",
 	}
 	if tpl, ok := templates[key]; ok {
 		return fmt.Sprintf(tpl, args...)
@@ -267,5 +267,74 @@ func TestIssueCommsSeverity(t *testing.T) {
 		if got := issueCommsSeverity(c.issue); got != c.want {
 			t.Errorf("issueCommsSeverity(%+v) = %q, want %q", c.issue, got, c.want)
 		}
+	}
+}
+
+func TestNotifyIssueStateChange_UsesCustomTemplate(t *testing.T) {
+	var body map[string]any
+	comms := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte(`{"id":"ntf_t","status":"queued","plan":[]}`))
+	}))
+	defer comms.Close()
+
+	settingsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"issue_progress_subject_template":"[{{event}}] {{issue_title}} -> {{state_label}}","issue_progress_body_template":"Hola {{issue_title}}\nEstado: {{state_label}}\nActivo: {{asset_name}}\n{{tracking_url}}"}]}`))
+	}))
+	defer settingsSrv.Close()
+
+	h := &UIHandler{
+		config:     Config{CommsURL: comms.URL, CommsAPIKey: "test-key", QRBaseURL: "http://localhost:8080"},
+		logger:     slog.Default(),
+		xoluClient: xolu.New(settingsSrv.URL),
+	}
+	issue := Issue{ID: 42, Title: "Pump down", AssetName: "Pump A", NotifyState: true, NotifyEmail: "ops@example.com", TrackToken: "TRACKTOKEN123"}
+	h.notifyIssueStateChange(context.Background(), notifyTestTranslator, issue, "in_progress", 7)
+
+	content, _ := body["content"].(map[string]any)
+	if got, _ := content["subject"].(string); got != "[state_change] Pump down -> In Progress" {
+		t.Fatalf("subject = %q", got)
+	}
+	bodyText, _ := content["body"].(string)
+	if !strings.Contains(bodyText, "Hola Pump down") || !strings.Contains(bodyText, "Activo: Pump A") || !strings.Contains(bodyText, "http://localhost:8080/track/TRACKTOKEN123") {
+		t.Fatalf("body = %q", bodyText)
+	}
+}
+
+func TestNotifyIssueCreated_UsesCustomTemplateFallbackToDefaultSubject(t *testing.T) {
+	var body map[string]any
+	comms := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte(`{"id":"ntf_t2","status":"queued","plan":[]}`))
+	}))
+	defer comms.Close()
+
+	settingsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"issue_progress_subject_template":"","issue_progress_body_template":"Creada: {{issue_title}} ({{state_label}})"}]}`))
+	}))
+	defer settingsSrv.Close()
+
+	h := &UIHandler{
+		config:     Config{CommsURL: comms.URL, CommsAPIKey: "test-key"},
+		logger:     slog.Default(),
+		xoluClient: xolu.New(settingsSrv.URL),
+	}
+	issue := Issue{ID: 99, Title: "New pump", State: "reported", NotifyState: true, NotifyEmail: "ops@example.com"}
+	h.notifyIssueCreated(context.Background(), notifyTestTranslator, issue)
+
+	content, _ := body["content"].(map[string]any)
+	if got, _ := content["subject"].(string); got != "Issue \"New pump\": Reported" {
+		t.Fatalf("subject fallback = %q", got)
+	}
+	if got, _ := content["body"].(string); got != "Creada: New pump (Reported)" {
+		t.Fatalf("body = %q", got)
 	}
 }
