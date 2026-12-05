@@ -574,6 +574,7 @@ type SettingsData struct {
 	GeneralFormContent       mi.H
 	NotificationsFormContent mi.H
 	FeaturesFormContent      mi.H
+	CanEditIssueTemplates    bool
 }
 
 // LanguageOption represents a language option for the selector.
@@ -608,16 +609,7 @@ func SettingsPage(data SettingsData, t func(key string, args ...any) string) mi.
 			})(b),
 
 			// Notification settings (MOD-8: formengine-rendered)
-			Card(t("settings.section.notifications"), func(b *mi.Builder) mi.Node {
-				return b.Form(mi.Class("space-y-4"), mi.Method("post"), mi.Action("/settings/notifications"),
-					data.NotificationsFormContent(b),
-					b.Div(mi.Class("flex justify-end pt-4"),
-						b.Button(mi.Type("submit"), mi.Class("px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium"),
-							t("assettypes.save_changes"),
-						),
-					),
-				)
-			})(b),
+			SettingsNotificationsCard(data, t)(b),
 
 			// Features (MOD-8: formengine-rendered)
 			Card(t("settings.section.features"), func(b *mi.Builder) mi.Node {
@@ -694,6 +686,89 @@ func SettingsPage(data SettingsData, t func(key string, args ...any) string) mi.
 					),
 				)
 			})(b),
+		)
+	}
+}
+
+// SettingsNotificationsCard renders the notification settings card wrapper used by
+// SettingsPage. The inner content is swapped by HTMX when a template variable is appended.
+func SettingsNotificationsCard(data SettingsData, t func(key string, args ...any) string) mi.H {
+	return func(b *mi.Builder) mi.Node {
+		return b.Div(mi.ID("settings-notifications-card"),
+			SettingsNotificationsCardInner(data, t)(b),
+		)
+	}
+}
+
+// SettingsNotificationsCardInner renders the notification settings card content.
+// The variable chips stay outside the swapped fields area so clicking them does not
+// cause scroll jumps; HTMX swaps only the form fields container.
+func SettingsNotificationsCardInner(data SettingsData, t func(key string, args ...any) string) mi.H {
+	return func(b *mi.Builder) mi.Node {
+		return Card(t("settings.section.notifications"), func(b *mi.Builder) mi.Node {
+			return b.Div(mi.Class("space-y-4"),
+				issueNotificationTemplateVars(t, data.CanEditIssueTemplates)(b),
+				b.Form(mi.ID("settings-notifications-form"), mi.Class("space-y-4"), mi.Method("post"), mi.Action("/settings/notifications"),
+					b.Div(mi.ID("settings-notifications-form-fields"),
+						data.NotificationsFormContent(b),
+					),
+					b.Div(mi.Class("flex justify-end pt-4"),
+						b.Button(mi.Type("submit"), mi.Class("px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium"),
+							t("assettypes.save_changes"),
+						),
+					),
+				),
+			)
+		})(b)
+	}
+}
+// issueNotificationTemplateVars renders template-variable chips for the issue progress
+// notification fields. Clicking a chip appends the variable to the end of the selected
+// template field (subject/body) via HTMX. No JavaScript.
+func issueNotificationTemplateVars(t func(key string, args ...any) string, canEdit bool) mi.H {
+	return func(b *mi.Builder) mi.Node {
+		if !canEdit {
+			return b.Span()
+		}
+		vars := []string{
+			"{{issue_title}}",
+			"{{issue_id}}",
+			"{{asset_name}}",
+			"{{state}}",
+			"{{state_label}}",
+			"{{tracking_url}}",
+			"{{reason}}",
+			"{{event}}",
+		}
+		varChip := func(field string, v string) mi.Node {
+			return b.Button(
+				mi.Type("button"),
+				mi.Class("inline-flex items-center rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-2 py-1 text-xs font-mono text-gray-700 dark:text-gray-200 hover:bg-indigo-50 hover:border-indigo-300 hover:text-indigo-700 dark:hover:bg-indigo-900/30 dark:hover:border-indigo-500 dark:hover:text-indigo-200"),
+				mi.Attr("hx-post", "/settings/notifications"),
+				mi.Attr("hx-target", "#settings-notifications-form-fields"),
+				mi.Attr("hx-swap", "innerHTML"),
+				mi.Attr("hx-include", "#settings-notifications-form"),
+				mi.Attr("hx-vals", `{"_action":"append_var","_append_field":"`+field+`","_append_value":"`+v+`"}`),
+				v,
+			)
+		}
+		row := func(labelKey string, field string) mi.Node {
+			args := []any{
+				mi.Class("flex flex-wrap items-center gap-2"),
+				b.Span(mi.Class("text-xs font-medium text-gray-600 dark:text-gray-300 w-16 shrink-0"), t(labelKey)),
+			}
+			for _, v := range vars {
+				args = append(args, varChip(field, v))
+			}
+			return b.Div(args...)
+		}
+		return b.Div(mi.Class("rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 p-3 space-y-3"),
+			b.Div(mi.Class("text-sm font-medium text-gray-900 dark:text-white"), t("settings.issue_progress_templates.variables")),
+			b.P(mi.Class("text-xs text-gray-500 dark:text-gray-400"), t("settings.issue_progress_templates.variables_hint")),
+			b.Div(mi.Class("space-y-2"),
+				row("settings.issue_progress_templates.subject", "issue_progress_subject_template"),
+				row("settings.issue_progress_templates.body", "issue_progress_body_template"),
+			),
 		)
 	}
 }

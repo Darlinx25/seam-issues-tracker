@@ -1073,6 +1073,10 @@ _ISSUE_PROGRESS_TEMPLATE_KEYS = {
         'system.forms.notifications.field.issue_progress_body_template.help': 'Optional. Leave empty to use the default translated body. Same placeholders as subject. Supports markdown.',
         'system.forms.notifications.field.issue_progress_body_template.placeholder': 'Issue: {{issue_title}}\nStatus: {{state_label}}\n\nTrack it here: {{tracking_url}}',
         'settings.issue_progress_templates.admin_only': 'Only administrators can edit this template.',
+        'settings.issue_progress_templates.variables': 'Variables',
+        'settings.issue_progress_templates.variables_hint': 'Click a variable to append it to the end of the selected template.',
+        'settings.issue_progress_templates.subject': 'Subject',
+        'settings.issue_progress_templates.body': 'Body',
     },
     'es': {
         'system.forms.notifications.field.issue_progress_subject_template': 'Asunto del email de avance de incidencia',
@@ -1082,6 +1086,10 @@ _ISSUE_PROGRESS_TEMPLATE_KEYS = {
         'system.forms.notifications.field.issue_progress_body_template.help': 'Opcional. Dejalo vacío para usar el cuerpo traducido por defecto. Mismos marcadores que el asunto. Admite markdown.',
         'system.forms.notifications.field.issue_progress_body_template.placeholder': 'Incidencia: {{issue_title}}\nEstado: {{state_label}}\n\nSigue el caso aquí: {{tracking_url}}',
         'settings.issue_progress_templates.admin_only': 'Solo los administradores pueden editar esta plantilla.',
+        'settings.issue_progress_templates.variables': 'Variables',
+        'settings.issue_progress_templates.variables_hint': 'Hacé clic en una variable para agregarla al final de la plantilla seleccionada.',
+        'settings.issue_progress_templates.subject': 'Asunto',
+        'settings.issue_progress_templates.body': 'Cuerpo',
     },
     'pt': {
         'system.forms.notifications.field.issue_progress_subject_template': 'Assunto do e-mail de progresso da ocorrência',
@@ -1091,6 +1099,10 @@ _ISSUE_PROGRESS_TEMPLATE_KEYS = {
         'system.forms.notifications.field.issue_progress_body_template.help': 'Opcional. Deixe vazio para usar o corpo traduzido padrão. Mesmos marcadores do assunto. Suporta markdown.',
         'system.forms.notifications.field.issue_progress_body_template.placeholder': 'Ocorrência: {{issue_title}}\nEstado: {{state_label}}\n\nAcompanhe aqui: {{tracking_url}}',
         'settings.issue_progress_templates.admin_only': 'Somente administradores podem editar este modelo.',
+        'settings.issue_progress_templates.variables': 'Variáveis',
+        'settings.issue_progress_templates.variables_hint': 'Clique em uma variável para adicioná-la ao final do modelo selecionado.',
+        'settings.issue_progress_templates.subject': 'Assunto',
+        'settings.issue_progress_templates.body': 'Corpo',
     },
     'ja': {
         'system.forms.notifications.field.issue_progress_subject_template': 'インシデント進捗メール件名',
@@ -1100,6 +1112,10 @@ _ISSUE_PROGRESS_TEMPLATE_KEYS = {
         'system.forms.notifications.field.issue_progress_body_template.help': '任意。空の場合は既定の翻訳済み本文を使用します。件名と同じプレースホルダ。markdown対応。',
         'system.forms.notifications.field.issue_progress_body_template.placeholder': '課題: {{issue_title}}\nステータス: {{state_label}}\n\nこちらで追跡: {{tracking_url}}',
         'settings.issue_progress_templates.admin_only': 'このテンプレートを編集できるのは管理者のみです。',
+        'settings.issue_progress_templates.variables': '変数',
+        'settings.issue_progress_templates.variables_hint': '変数をクリックすると、選択したテンプレートの末尾に追加されます。',
+        'settings.issue_progress_templates.subject': '件名',
+        'settings.issue_progress_templates.body': '本文',
     },
 }
 

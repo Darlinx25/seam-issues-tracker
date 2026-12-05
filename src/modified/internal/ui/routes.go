@@ -924,6 +924,7 @@ func (h *UIHandler) Settings(w http.ResponseWriter, r *http.Request) {
 		GeneralFormContent:       generalContent,
 		NotificationsFormContent: notificationsContent,
 		FeaturesFormContent:      featuresContent,
+		CanEditIssueTemplates:    canEditIssueTemplates,
 	}
 	h.page.Render(w, r, t("nav.settings"), "/settings", SettingsPage(data, t))
 }
@@ -1072,6 +1073,18 @@ func (h *UIHandler) SettingsSaveNotifications(w http.ResponseWriter, r *http.Req
 		}
 	}
 
+	// HTMX-only: append a template variable to subject/body without saving.
+	if r.FormValue("_action") == "append_var" {
+		h.handleNotificationTemplateAppendVar(w, r, notificationSettings{
+			EmailAlerts:                  emailAlerts,
+			SlackEnabled:                 slackEnabled,
+			WebhooksEnabled:              webhooksEnabled,
+			IssueProgressSubjectTemplate: subjectTemplate,
+			IssueProgressBodyTemplate:    bodyTemplate,
+		})
+		return
+	}
+
 	// Save to xolu
 	_, err := h.xoluClient.OQL(ctx, "DELETE FROM tenant_settings WHERE key = 'notifications'")
 	if err != nil {
@@ -1100,6 +1113,65 @@ func (h *UIHandler) SettingsSaveNotifications(w http.ResponseWriter, r *http.Req
 	}
 
 	http.Redirect(w, r, "/settings?saved=notifications", http.StatusSeeOther)
+}
+
+func (h *UIHandler) handleNotificationTemplateAppendVar(w http.ResponseWriter, r *http.Request, settings notificationSettings) {
+	if !h.canEditIssueProgressTemplates(r) {
+		h.Error403(w, r)
+		return
+	}
+
+	field := r.FormValue("_append_field")
+	value := r.FormValue("_append_value")
+	allowedVars := map[string]bool{
+		"{{issue_title}}":  true,
+		"{{issue_id}}":     true,
+		"{{asset_name}}":   true,
+		"{{state}}":        true,
+		"{{state_label}}":  true,
+		"{{tracking_url}}": true,
+		"{{reason}}":       true,
+		"{{event}}":        true,
+	}
+	if !allowedVars[value] {
+		http.Error(w, h.errText(r, "error.invalid_form_data", "Invalid form data"), http.StatusBadRequest)
+		return
+	}
+
+	switch field {
+	case "issue_progress_subject_template":
+		settings.IssueProgressSubjectTemplate += value
+	case "issue_progress_body_template":
+		settings.IssueProgressBodyTemplate += value
+	default:
+		http.Error(w, h.errText(r, "error.invalid_form_data", "Invalid form data"), http.StatusBadRequest)
+		return
+	}
+
+	ctx := r.Context()
+	csrfToken := h.GetCSRFToken(w, r)
+	formEng := &fe.FormEngine{Translator: h.formEngineTranslator()}
+	rc := fe.RenderContext{Locale: h.currentLocale(), CSRFToken: csrfToken, Module: "system", Form: "notifications"}
+	notificationsContent := formEng.Render(ctx, resolveSchema(ctx, "system", "settings_notifications", systemschemas.Schema("settings_notifications")),
+		map[string]interface{}{
+			"email_alerts":                    settings.EmailAlerts,
+			"slack_enabled":                   settings.SlackEnabled,
+			"webhook_enabled":                 settings.WebhooksEnabled,
+			"issue_progress_subject_template": settings.IssueProgressSubjectTemplate,
+			"issue_progress_body_template":    settings.IssueProgressBodyTemplate,
+		}, nil, rc)
+
+	data := SettingsData{
+		EmailAlertsEnabled:       settings.EmailAlerts,
+		SlackEnabled:             settings.SlackEnabled,
+		WebhooksEnabled:          settings.WebhooksEnabled,
+		NotificationsFormContent: notificationsContent,
+		CanEditIssueTemplates:    true,
+		CSRFToken:                csrfToken,
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = h.page.RenderPartial(w, data.NotificationsFormContent)
 }
 
 // SettingsSaveFeatures handles POST /settings/features
