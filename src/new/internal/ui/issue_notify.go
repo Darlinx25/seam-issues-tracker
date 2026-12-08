@@ -57,6 +57,12 @@ func renderIssueNotifyTemplate(tpl string, vars map[string]string) string {
 	if strings.TrimSpace(tpl) == "" {
 		return ""
 	}
+	// Normalize literal escape sequences (stored as text) and real CRLF to \n.
+	tpl = strings.ReplaceAll(tpl, `\r\n`, "\n")
+	tpl = strings.ReplaceAll(tpl, `\n`, "\n")
+	tpl = strings.ReplaceAll(tpl, `\r`, "\n")
+	tpl = strings.ReplaceAll(tpl, "\r\n", "\n")
+	tpl = strings.ReplaceAll(tpl, "\r", "\n")
 	repl := make([]string, 0, len(vars)*2)
 	for k, val := range vars {
 		repl = append(repl, "{{"+k+"}}", strings.TrimSpace(val))
