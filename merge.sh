@@ -88,7 +88,7 @@ NEW_DIR="$SCRIPT_DIR/src/new"
 if [ -d "$NEW_DIR" ]; then
     FIND_CMD=(find "$NEW_DIR" -type f)
     COUNT=0
-    FORCE_OVERRIDE=" internal/ui/issue_filters.go internal/ui/issue_templates.go internal/ui/issue_qr_report.go internal/ui/issue_qr_landing.go internal/ui/issue_qr_report_test.go internal/ui/issue_qr.go internal/ui/issue_qr_test.go "
+    FORCE_OVERRIDE=" internal/formengine/schemas/issues/assign.json internal/formengine/schemas/issues/issues.go internal/formengine/schemas/issues/names.go internal/i18n/i18n_qr_report_test.go internal/ui/issue_assign.go internal/ui/issue_filters.go internal/ui/issue_master.go internal/ui/issue_master_test.go internal/ui/issue_priority_sla_test.go internal/ui/issue_qr.go internal/ui/issue_qr_admin.go internal/ui/issue_qr_admin_test.go internal/ui/issue_qr_image.go internal/ui/issue_qr_image_test.go internal/ui/issue_qr_landing.go internal/ui/issue_qr_landing_test.go internal/ui/issue_qr_report.go internal/ui/issue_qr_report_test.go internal/ui/issue_qr_test.go internal/ui/issue_templates.go internal/ui/sidebar_active_test.go "
     while IFS= read -r file; do
         rel="${file#"$NEW_DIR"/}"
         target="$OUTPUT_DIR/$rel"
